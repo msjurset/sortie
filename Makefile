@@ -1,5 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
+SIGN_IDENTITY ?= Developer ID Application: Mark Sjurseth (RR3C36U9G4)
 
 generate:
 	go generate ./internal/manpage/
@@ -141,8 +142,13 @@ release: release-tag clean generate release-checks
 	@echo "==> Release $(VERSION) complete."
 
 deploy: build install-man install-completions
+	@if [ -f "$(PLIST_DEST)" ]; then launchctl unload "$(PLIST_DEST)" 2>/dev/null || true; fi
 	install -d ~/.local/bin
 	install -m 755 sortie ~/.local/bin/sortie
+	@if security find-identity -v -p codesigning 2>/dev/null | grep -q "$(SIGN_IDENTITY)"; then \
+		codesign --force --sign "$(SIGN_IDENTITY)" --identifier com.msjurset.sortie --options runtime ~/.local/bin/sortie; \
+	fi
+	@if [ -f "$(PLIST_DEST)" ]; then launchctl load "$(PLIST_DEST)" 2>/dev/null || true; fi
 
 install-man:
 	install -d /usr/local/share/man/man1
